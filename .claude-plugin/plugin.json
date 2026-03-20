@@ -1,0 +1,14 @@
+{
+  "name": "llm-router",
+  "description": "Route Claude Code requests to any OpenAI-compatible LLM. Use cheaper/free models (NVIDIA NIM, Groq, Together AI, Ollama) for simple tasks and Claude for complex ones — with shared context across all backends.",
+  "version": "1.0.0",
+  "author": {
+    "name": "rohith1125",
+    "email": ""
+  },
+  "homepage": "https://github.com/rohith1125/llm-router",
+  "repository": "https://github.com/rohith1125/llm-router",
+  "license": "MIT",
+  "keywords": ["llm", "routing", "multi-model", "proxy", "nvidia", "groq", "ollama", "cost-optimization"],
+  "skills": "./skills/"
+}
