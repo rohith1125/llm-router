@@ -19,6 +19,7 @@ class Backend:
 
 class BackendRegistry:
     def __init__(self, anthropic_key: str = "", nvidia_key: str = "", backends_file: str = "backends.json"):
+        self._disabled: set = set()
         self._backends: dict[str, Backend] = {
             "claude": Backend(
                 name="claude",
@@ -97,7 +98,21 @@ class BackendRegistry:
             raise KeyError(f"Backend '{name}' not found")
         return self._backends[name]
 
+    def disable(self, name: str) -> None:
+        if name not in self._backends:
+            raise KeyError(f"Backend '{name}' not found")
+        self._disabled.add(name)
+
+    def enable(self, name: str) -> None:
+        if name not in self._backends:
+            raise KeyError(f"Backend '{name}' not found")
+        self._disabled.discard(name)
+
+    def is_disabled(self, name: str) -> bool:
+        return name in self._disabled
+
     def get_capable(self, requires_tools: bool = False) -> List[Backend]:
         backends = [b for b in self._backends.values()
-                    if not requires_tools or b.supports_tools]
+                    if (not requires_tools or b.supports_tools)
+                    and b.name not in self._disabled]
         return sorted(backends, key=lambda b: b.priority)

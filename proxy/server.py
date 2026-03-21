@@ -4,7 +4,7 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 from typing import Any, List, Optional
-from fastapi import FastAPI, Request, HTTPException
+from fastapi import FastAPI, Request, HTTPException, Query
 from fastapi.responses import JSONResponse, StreamingResponse
 
 logger = logging.getLogger(__name__)
@@ -66,6 +66,21 @@ async def health():
     db_ok = await store.is_healthy()
     return {"status": "ok" if db_ok else "degraded", "db": db_ok}
 
+@app.get("/threshold")
+async def get_threshold():
+    return {"threshold": router.threshold}
+
+@app.post("/threshold")
+async def set_threshold(request: Request):
+    body = await request.json()
+    value = body.get("threshold")
+    if value is None or not isinstance(value, (int, float)):
+        raise HTTPException(status_code=400, detail="'threshold' must be a number")
+    if not (0.0 <= value <= 1.0):
+        raise HTTPException(status_code=400, detail="'threshold' must be between 0.0 and 1.0")
+    router.threshold = float(value)
+    return {"threshold": router.threshold}
+
 @app.post("/v1/messages")
 async def messages(request: Request):
     content_length = request.headers.get("content-length")
@@ -99,13 +114,22 @@ async def messages(request: Request):
             combined.pop(0)
         body["messages"] = combined
 
+    # x-force-backend: <name> header forces a specific backend, bypassing the router
+    force_backend_name = request.headers.get("x-force-backend")
+
     # Route
     active_tool_backend = await store.get_active_tool_backend(session_id)
     t0 = time.time()
     messages_for_routing = body.get("messages", [])
-    score = router._score(messages_for_routing)
-    backend = router.route(messages=messages_for_routing, active_tool_backend=active_tool_backend)
     prompt_hash = hash_prompt(str(body.get("messages", [])))
+
+    if force_backend_name and force_backend_name in {b.name for b in registry.list_backends()}:
+        backend = registry.get(force_backend_name)
+        score = -1.0
+        logger.info("Force-backend override: routing to '%s' via x-force-backend header", force_backend_name)
+    else:
+        score = router._score(messages_for_routing)
+        backend = router.route(messages=messages_for_routing, active_tool_backend=active_tool_backend)
 
     try:
         if backend.base_url == "https://api.anthropic.com":
@@ -181,3 +205,56 @@ async def messages(request: Request):
                      latency_ms=(time.time()-t0)*1000, prompt_hash=prompt_hash)
 
     return JSONResponse(response)
+
+
+@app.get("/stats")
+async def get_stats(since_hours: Optional[float] = Query(default=None)):
+    return await routing_logger.get_stats(since_hours=since_hours)
+
+
+@app.get("/logs")
+async def get_logs(
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    backend: Optional[str] = Query(default=None),
+):
+    return await routing_logger.get_logs(limit=limit, offset=offset, backend=backend)
+
+
+@app.get("/backends")
+async def list_backends():
+    backends = registry.list_backends()
+    return {
+        "backends": [
+            {
+                "name": b.name,
+                "model_id": b.model_id,
+                "base_url": b.base_url,
+                "supports_tools": b.supports_tools,
+                "context_window": b.context_window,
+                "priority": b.priority,
+                "enabled": not registry.is_disabled(b.name),
+            }
+            for b in backends
+        ]
+    }
+
+
+@app.post("/backends/{name}/disable")
+async def disable_backend(name: str):
+    if name == "claude":
+        raise HTTPException(status_code=400, detail="Cannot disable the claude backend")
+    try:
+        registry.disable(name)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"Backend '{name}' not found")
+    return {"name": name, "enabled": False}
+
+
+@app.post("/backends/{name}/enable")
+async def enable_backend(name: str):
+    try:
+        registry.enable(name)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"Backend '{name}' not found")
+    return {"name": name, "enabled": True}
