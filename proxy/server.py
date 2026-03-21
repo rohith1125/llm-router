@@ -252,6 +252,56 @@ async def list_backends():
     }
 
 
+@app.post("/backends/{name}/set-model")
+async def set_backend_model(name: str, request: Request):
+    body = await request.json()
+    model_id = body.get("model_id")
+    if not model_id or not isinstance(model_id, str):
+        raise HTTPException(status_code=400, detail="'model_id' must be a non-empty string")
+    try:
+        updated = registry.update_model(name, model_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"Backend '{name}' not found")
+    return {"name": updated.name, "model_id": updated.model_id, "updated": True}
+
+
+@app.get("/models")
+async def list_models():
+    catalog = {
+        "nvidia": [
+            {"model_id": "meta/llama-3.3-70b-instruct", "name": "Llama 3.3 70B", "description": "Best quality NVIDIA model"},
+            {"model_id": "meta/llama-3.1-8b-instruct", "name": "Llama 3.1 8B", "description": "Fastest, cheapest"},
+            {"model_id": "meta/llama-3.1-70b-instruct", "name": "Llama 3.1 70B", "description": "Large, capable"},
+            {"model_id": "mistralai/mistral-7b-instruct-v0.3", "name": "Mistral 7B", "description": "Compact and fast"},
+            {"model_id": "microsoft/phi-3-medium-128k-instruct", "name": "Phi-3 Medium", "description": "Strong reasoning"},
+        ],
+        "groq": [
+            {"model_id": "llama-3.3-70b-versatile", "name": "Llama 3.3 70B", "description": "Fast and versatile"},
+            {"model_id": "llama-3.1-8b-instant", "name": "Llama 3.1 8B Instant", "description": "Ultra fast"},
+            {"model_id": "mixtral-8x7b-32768", "name": "Mixtral 8x7B", "description": "Great for coding"},
+            {"model_id": "gemma2-9b-it", "name": "Gemma 2 9B", "description": "Google's efficient model"},
+        ],
+        "together": [
+            {"model_id": "mistralai/Mixtral-8x7B-Instruct-v0.1", "name": "Mixtral 8x7B", "description": "Strong open model"},
+            {"model_id": "meta-llama/Llama-3-70b-chat-hf", "name": "Llama 3 70B", "description": "Meta's flagship open model"},
+            {"model_id": "Qwen/Qwen2-72B-Instruct", "name": "Qwen 2 72B", "description": "Alibaba's large model"},
+        ],
+        "openai": [
+            {"model_id": "gpt-4o-mini", "name": "GPT-4o Mini", "description": "Cheap and capable"},
+            {"model_id": "gpt-4o", "name": "GPT-4o", "description": "OpenAI's best"},
+            {"model_id": "gpt-3.5-turbo", "name": "GPT-3.5 Turbo", "description": "Fast and cheap"},
+        ],
+        "ollama": [
+            {"model_id": "llama3.2", "name": "Llama 3.2", "description": "Local, free"},
+            {"model_id": "mistral", "name": "Mistral 7B", "description": "Local, fast"},
+            {"model_id": "codellama", "name": "Code Llama", "description": "Local, great for code"},
+            {"model_id": "phi3", "name": "Phi-3", "description": "Local, small and fast"},
+        ],
+    }
+    active_backends = [b.name for b in registry.list_backends()]
+    return {"catalog": catalog, "active_backends": active_backends}
+
+
 @app.post("/backends/{name}/disable")
 async def disable_backend(name: str):
     if name == "claude":

@@ -27,6 +27,26 @@
     "priority": 5
   },
   {
+    "name": "nvidia-fast",
+    "base_url": "https://integrate.api.nvidia.com/v1",
+    "api_key_env": "NVIDIA_API_KEY",
+    "model_id": "meta/llama-3.1-8b-instruct",
+    "supports_tools": false,
+    "context_window": 128000,
+    "priority": 3,
+    "description": "Fastest NVIDIA model, cheapest"
+  },
+  {
+    "name": "nvidia-mistral",
+    "base_url": "https://integrate.api.nvidia.com/v1",
+    "api_key_env": "NVIDIA_API_KEY",
+    "model_id": "mistralai/mistral-7b-instruct-v0.3",
+    "supports_tools": false,
+    "context_window": 32768,
+    "priority": 4,
+    "description": "Mistral 7B on NVIDIA NIM"
+  },
+  {
     "name": "openai-gpt4o-mini",
     "base_url": "https://api.openai.com/v1",
     "api_key_env": "OPENAI_API_KEY",

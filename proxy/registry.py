@@ -111,6 +111,22 @@ class BackendRegistry:
     def is_disabled(self, name: str) -> bool:
         return name in self._disabled
 
+    def update_model(self, name: str, model_id: str) -> Backend:
+        if name not in self._backends:
+            raise KeyError(f"Backend '{name}' not found")
+        old = self._backends[name]
+        updated = Backend(
+            name=old.name,
+            base_url=old.base_url,
+            api_key=old.api_key,
+            model_id=model_id,
+            supports_tools=old.supports_tools,
+            context_window=old.context_window,
+            priority=old.priority,
+        )
+        self._backends[name] = updated
+        return updated
+
     def get_capable(self, requires_tools: bool = False) -> List[Backend]:
         backends = [b for b in self._backends.values()
                     if (not requires_tools or b.supports_tools)
