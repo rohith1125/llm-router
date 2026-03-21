@@ -5,7 +5,8 @@ import uuid
 from contextlib import asynccontextmanager
 from typing import Any, List, Optional
 from fastapi import FastAPI, Request, HTTPException, Query
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+import os
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +66,17 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
 async def health():
     db_ok = await store.is_healthy()
     return {"status": "ok" if db_ok else "degraded", "db": db_ok}
+
+@app.get("/dashboard", include_in_schema=False)
+async def dashboard():
+    path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "dashboard", "index.html")
+    if not os.path.exists(path):
+        raise HTTPException(status_code=404, detail="Dashboard not built yet")
+    return FileResponse(path, media_type="text/html")
+
+@app.get("/", include_in_schema=False)
+async def root():
+    return {"message": "LLM Router Proxy", "dashboard": "http://localhost:9099/dashboard", "docs": "http://localhost:9099/docs"}
 
 @app.get("/threshold")
 async def get_threshold():
