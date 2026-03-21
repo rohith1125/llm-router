@@ -18,7 +18,7 @@ class Backend:
     priority: int  # lower = higher priority
 
 class BackendRegistry:
-    def __init__(self, anthropic_key: str, nvidia_key: str, backends_file: str = "backends.json"):
+    def __init__(self, anthropic_key: str = "", nvidia_key: str = "", backends_file: str = "backends.json"):
         self._backends: dict[str, Backend] = {
             "claude": Backend(
                 name="claude",

@@ -43,9 +43,6 @@ routing_logger = RoutingLogger()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Validate required config
-    if not settings.anthropic_api_key or settings.anthropic_api_key == "your-anthropic-key-here":
-        raise RuntimeError("ANTHROPIC_API_KEY is not set. Copy .env.example to .env and fill in your keys.")
     logger.info("LLM Router Proxy starting on port %d", settings.proxy_port)
     logger.info("Router threshold: %.2f", settings.router_threshold)
     logger.info("Registered backends: %s", [b.name for b in registry.list_backends()])
@@ -82,6 +79,13 @@ async def messages(request: Request):
     session_id = raw_session_id
     is_stream = body.get("stream", False)
 
+    # Extract auth headers to forward to Anthropic if no API key configured
+    forwarded_auth = {}
+    for header in ("authorization", "x-api-key", "anthropic-version", "anthropic-beta"):
+        val = request.headers.get(header)
+        if val:
+            forwarded_auth[header] = val
+
     # Get existing context and inject into request
     history = await store.get_history(session_id)
     if history:
@@ -108,13 +112,13 @@ async def messages(request: Request):
             if is_stream:
                 async def gen():
                     try:
-                        async for chunk in anthropic_stream(body, backend.api_key):
+                        async for chunk in anthropic_stream(body, backend.api_key, forwarded_auth=forwarded_auth):
                             yield chunk
                     except Exception:
                         yield b"data: {\"type\": \"error\", \"error\": {\"message\": \"stream error\"}}\n\n"
                 return StreamingResponse(gen(), media_type="text/event-stream")
             else:
-                response = await anthropic_send(body, backend.api_key)
+                response = await anthropic_send(body, backend.api_key, forwarded_auth=forwarded_auth)
         else:
             oai_req = to_openai_request(body, model_id=backend.model_id)
             if is_stream:
@@ -127,7 +131,7 @@ async def messages(request: Request):
                     except Exception:
                         # Fallback to Claude on OpenAI-compat backend stream failure
                         try:
-                            async for fallback_chunk in anthropic_stream(body, registry.get("claude").api_key):
+                            async for fallback_chunk in anthropic_stream(body, registry.get("claude").api_key, forwarded_auth=forwarded_auth):
                                 yield fallback_chunk
                         except Exception:
                             yield b"data: {\"type\": \"error\", \"error\": {\"message\": \"stream error\"}}\n\n"
@@ -142,7 +146,7 @@ async def messages(request: Request):
             # Fallback to Claude
             await routing_logger.log(session_id, backend.name, score, fallback=True,
                              latency_ms=(time.time()-t0)*1000, prompt_hash=prompt_hash)
-            response = await anthropic_send(body, registry.get("claude").api_key)
+            response = await anthropic_send(body, registry.get("claude").api_key, forwarded_auth=forwarded_auth)
             backend = registry.get("claude")
             # Persist turns for fallback path
             last_user = next((m for m in reversed(body.get("messages", [])) if m["role"] == "user"), None)

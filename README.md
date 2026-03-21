@@ -41,8 +41,8 @@ A local proxy server that makes Claude Code model-agnostic. It sits between Clau
 
 - Python 3.11+
 - pip
-- An Anthropic API key (https://console.anthropic.com)
-- At least one alternative backend API key: NVIDIA NIM (free), Groq, Together AI, OpenAI, or a local Ollama instance
+- Claude Code subscription (the proxy forwards your existing auth — no separate API key needed)
+- Optionally, one or more alternative backend API keys (NVIDIA NIM, Groq, Together AI, OpenAI, or a local Ollama instance) to enable cost-saving routing to cheaper models
 
 ---
 
@@ -60,9 +60,11 @@ cd llm-router/
 pip install -r requirements.txt
 ```
 
-### 3. Get an API key for at least one alternative backend
+### 3. Optionally add alternative backends
 
-The proxy routes cheap requests to the highest-priority backend in `backends.json`. Pick any one (or more):
+**This step can be skipped entirely.** Without any backend keys configured, all traffic passes through to Anthropic using Claude Code's own subscription auth — no API key needed.
+
+If you want to enable cost-saving routing to cheaper models, add one or more of the following:
 
 | Provider | Free tier | Sign-up URL |
 |---|---|---|
@@ -71,8 +73,6 @@ The proxy routes cheap requests to the highest-priority backend in `backends.jso
 | Together AI | Credits | https://api.together.xyz |
 | OpenAI | Paid | https://platform.openai.com |
 | Ollama (local) | Free | https://ollama.com |
-
-You can skip this step entirely — all traffic will simply route to Claude if no alternative backend is configured.
 
 ### 4. Set up `backends.json`
 
@@ -90,17 +90,17 @@ The file is a JSON array. Each entry defines one OpenAI-compatible backend. Remo
 cp .env.example .env
 ```
 
-Open `.env` and fill in your Anthropic key plus any backend keys you need:
+Open `.env`. All keys are optional — uncomment only the ones you need:
 
 ```
-ANTHROPIC_API_KEY=sk-ant-...
-NVIDIA_API_KEY=nvapi-...      # if using NVIDIA NIM
-GROQ_API_KEY=gsk_...          # if using Groq
-TOGETHER_API_KEY=...          # if using Together AI
-OPENAI_API_KEY=sk-...         # if using OpenAI
+# ANTHROPIC_API_KEY=sk-ant-...  # only if using a separate key instead of your subscription
+# NVIDIA_API_KEY=nvapi-...      # if using NVIDIA NIM
+# GROQ_API_KEY=gsk_...          # if using Groq
+# TOGETHER_API_KEY=...          # if using Together AI
+# OPENAI_API_KEY=sk-...         # if using OpenAI
 ```
 
-All other values have sensible defaults (see Configuration Reference below).
+All values have sensible defaults (see Configuration Reference below). With no keys set, all traffic goes to Claude via your Claude Code subscription.
 
 ### 6. Start the proxy
 
@@ -139,7 +139,7 @@ All variables are set in `.env`. Defaults are shown.
 
 | Variable | Default | Description |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | *(required)* | Your Anthropic API key. Sent only to Anthropic's servers. |
+| `ANTHROPIC_API_KEY` | *(optional)* | Your Anthropic API key. If not set, the proxy forwards Claude Code's own auth headers. Only needed if you want to use a separate key instead of your subscription. |
 | `NVIDIA_API_KEY` | `""` | Your NVIDIA NIM API key. Leave blank to disable NVIDIA routing (all traffic goes to Claude). |
 | `ROUTER_THRESHOLD` | `0.5` | Complexity score cut-off (0.0–1.0). Scores at or above this go to Claude; scores below go to NVIDIA. Raise to send more traffic to NVIDIA; lower to send more to Claude. |
 | `DEFAULT_NVIDIA_MODEL` | `meta/llama-3.3-70b-instruct` | The NVIDIA NIM model ID to use for cheap requests. Must be available in your NVIDIA account. |
@@ -256,7 +256,7 @@ Run `python run.py` from inside the `llm-router/` directory, not a parent direct
 
 ### `pydantic_settings.env_settings.EnvSettingsError` / missing `ANTHROPIC_API_KEY`
 
-The proxy could not find a `.env` file. Make sure you copied `.env.example` to `.env` and filled in your API keys.
+The proxy could not find a `.env` file. Make sure you copied `.env.example` to `.env`. API keys are optional — if you're using your Claude Code subscription, no keys are required.
 
 ### Port 9099 already in use
 
